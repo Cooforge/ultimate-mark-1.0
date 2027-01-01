@@ -8,7 +8,11 @@ const TESTS = [
   {key:'matrix', name:'Matrix Multiplication', ref:100, duration:60000,
    note:'Nhân hai ma trận 256 × 256 (Float32Array), ghi vào vùng nhớ dùng lại. 60 giây. GFLOP/s chỉ là ước tính (2 × 256³ phép tính mỗi lượt), phụ thuộc thuật toán và trình duyệt.'},
   {key:'string', name:'String Processing', ref:100, duration:60000,
-   note:'Văn bản cố định khoảng 1 MB: tìm từ khóa, thay thế và tách token ở mỗi lượt. Số ký tự mỗi giây tính theo độ dài văn bản đầu vào. 60 giây.'}
+   note:'Văn bản cố định khoảng 1 MB: tìm từ khóa, thay thế và tách token ở mỗi lượt. Số ký tự mỗi giây tính theo độ dài văn bản đầu vào. 60 giây.'},
+  {key:'regex', name:'Regular Expression', ref:100, duration:60000, limit:10, groups:['Tìm kiếm', 'Khớp toàn cục', 'Trích xuất nhóm'],
+   note:'Văn bản cố định khoảng 1 MB. Ba nhóm chạy riêng, mỗi nhóm 60 giây. Một lượt là chạy cả bộ mẫu của nhóm trên toàn văn bản, MB/giây tính theo dung lượng văn bản. Lượt nào quá 10 giây thì dừng đo.'},
+  {key:'gzip', name:'File Compression', ref:100, duration:60000, needs:['CompressionStream', 'DecompressionStream'], groups:['Dữ liệu dễ nén', 'Dữ liệu ít lặp'],
+   note:'Nén và giải nén GZIP hai bộ dữ liệu 4 MB, mỗi bộ 60 giây, sau đó đối chiếu checksum. Điểm tính theo thời gian nén cộng giải nén. Kết quả phản ánh API nén của trình duyệt, không phải phép đo CPU thuần túy.'}
 ];
 
 function workerMain(){
@@ -42,14 +46,113 @@ function workerMain(){
     for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + word.length)) hits++;
     return hits;
   }
-  onmessage = ({data:{test, duration}}) => {
+  function makeLog() {
+    const names = ['an', 'binh', 'chi', 'dung', 'giang', 'ha', 'khoa', 'lan', 'minh', 'nam'];
+    const levels = ['INFO', 'WARN', 'DEBUG', 'ERROR'];
+    const lines = [];
+    let seed = 135792468, length = 0;
+    const next = n => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % n; };
+    const two = n => String(n).padStart(2, '0');
+    while (length < 1048576) {
+      const who = names[next(names.length)];
+      const line = `2026-${two(1 + next(12))}-${two(1 + next(28))} ${levels[next(4)]} user=${who}${next(100)} mail=${who}.${next(1000)}@example.com ip=192.168.${next(256)}.${next(256)} url=https://example.org/item/${next(100000)} time=${next(5000)}ms\n`;
+      lines.push(line);
+      length += line.length;
+    }
+    lines.push('END zebra-2026\n');
+    return lines.join('');
+  }
+  // Ba nhóm mẫu cố định, không có lượng từ lồng nhau dễ gây backtracking
+  const PATTERNS = [
+    [/zebra-\d{4}/, /\bFATAL\b[^\n]*code=\d+/, /\d{4}-13-\d{2}/, /user=[a-z]+\d+@/i],
+    [/\d{1,3}(?:\.\d{1,3}){3}/g, /https?:\/\/[^\s]+/g, /[a-z]+\.\d+@[a-z]+\.com/g, /\b(?:WARN|ERROR)\b/g],
+    [/(\d{4})-(\d{2})-(\d{2})/g, /mail=([a-z]+)\.(\d+)@([a-z.]+)/g, /url=(https?):\/\/([^\/\s]+)\/([a-z]+)\/(\d+)/g, /time=(\d+)ms/g]
+  ];
+  function runRegex(group, text) {
+    let count = 0, sum = 0;
+    for (const re of PATTERNS[group]) {
+      if (group === 0) {
+        const at = text.search(re);
+        if (at >= 0) count++;
+        sum += at + 1;
+        continue;
+      }
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        count++;
+        if (group === 1) sum += m.index + m[0].length;
+        else for (let i = 1; i < m.length; i++) sum += m[i].length + m[i].charCodeAt(0);
+      }
+    }
+    return {count, sum};
+  }
+  // Hai bộ dữ liệu 4 MB cố định: bản ghi lặp nhiều và byte giả ngẫu nhiên
+  function makeData(noise) {
+    const SIZE = 4 * 1024 * 1024;
+    let seed = 975318642;
+    const next = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; };
+    if (noise) {
+      const words = new Uint32Array(SIZE / 4);
+      for (let i = 0; i < words.length; i++) words[i] = next();
+      return new Uint8Array(words.buffer);
+    }
+    const names = ['device', 'score', 'benchmark', 'memory', 'screen', 'result', 'value', 'engine', 'worker', 'test'];
+    const lines = [];
+    for (let i = 0, length = 0; length < SIZE; i++) {
+      const line = `{"id":${i},"name":"${names[next() % 10]}","status":"${next() % 2 ? 'ok' : 'wait'}","value":${next() % 100}}\n`;
+      lines.push(line);
+      length += line.length;
+    }
+    return new TextEncoder().encode(lines.join('')).slice(0, SIZE);
+  }
+  function hash(bytes) {
+    const words = new Uint32Array(bytes.buffer, 0, bytes.length >> 2);
+    let h = 0;
+    for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words[i], 16777619);
+    return h >>> 0;
+  }
+  async function pipe(input, stream) {
+    const writer = stream.writable.getWriter();
+    writer.write(input).catch(() => {}); // lỗi (nếu có) được báo qua phía đọc
+    writer.close().catch(() => {});
+    return new Uint8Array(await new Response(stream.readable).arrayBuffer());
+  }
+  async function gzipRun(duration, group) {
+    const data = makeData(group === 1), want = hash(data);
+    let rounds = 0, zip = 0, unzip = 0;
+    const start = performance.now();
+    let now = start, last = start;
+    do {
+      const t0 = performance.now();
+      const packed = await pipe(data, new CompressionStream('gzip'));
+      const t1 = performance.now();
+      const back = await pipe(packed, new DecompressionStream('gzip'));
+      const t2 = performance.now();
+      if (back.length !== data.length || hash(back) !== want) throw new Error('Dữ liệu giải nén không khớp dữ liệu gốc');
+      zip += t1 - t0;
+      unzip += t2 - t1;
+      rounds++;
+      now = performance.now();
+      const done = now - start >= duration;
+      if (done || now - last >= 250) {
+        last = now;
+        postMessage({rounds, elapsed: now - start, zip, unzip, size: data.length, packed: packed.length, check: want, done});
+      }
+    } while (now - start < duration);
+  }
+  onmessage = ({data:{test, duration, group}}) => {
+    if (test === 'gzip') {
+      gzipRun(duration, group).catch(e => postMessage({error: e.message}));
+      return;
+    }
     const source = [];
     let seed = 123456789;
     for (let i = 0; i < 50000; i++) {
       seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
       source.push((seed >>> 0) / 4294.967296);
     }
-    let rounds = 0, create = 0, sort = 0, check = 0, ser = 0, par = 0, size = 0, mul = 0, find = 0, swap = 0, cut = 0;
+    let rounds = 0, create = 0, sort = 0, check = 0, ser = 0, par = 0, size = 0, mul = 0, find = 0, swap = 0, cut = 0, count = 0;
     const objects = test === 'json' ? source.slice(0, 10000).map((v, i) => ({
       id: i, name: 'item-' + i, value: Math.round(v * 100) / 100,
       active: i % 2 === 0, group: 'g' + i % 10
@@ -63,7 +166,7 @@ function workerMain(){
         B[i] = source[(i * 7 + 13) % 50000] / 1e6;
       }
     }
-    const text = test === 'string' ? makeText() : '';
+    const text = test === 'string' ? makeText() : test === 'regex' ? makeLog() : '';
     const start = performance.now();
     let now = start, last = start;
     do {
@@ -81,6 +184,13 @@ function workerMain(){
         now = performance.now();
         mul += now - t0;
         for (let i = 0; i < N; i++) check = (check + C[i * N + i]) % 1e9;
+      } else if (test === 'regex') {
+        const out = runRegex(group, text);
+        now = performance.now();
+        if (rounds && (out.count !== count || out.sum !== check)) throw new Error('Kết quả regex thay đổi giữa các lượt');
+        count = out.count;
+        check = out.sum;
+        size = text.length;
       } else if (test === 'string') {
         const t0 = performance.now();
         const hits = countWord(text, 'benchmark');
@@ -119,7 +229,7 @@ function workerMain(){
       const done = now - start >= duration;
       if (done || now - last >= 250) {
         last = now;
-        postMessage({rounds, elapsed: now - start, create, sort, ser, par, size, mul, find, swap, cut, check, done});
+        postMessage({rounds, elapsed: now - start, create, sort, ser, par, size, mul, find, swap, cut, count, check, done});
       }
     } while (now - start < duration);
   };
@@ -131,6 +241,9 @@ const url = URL.createObjectURL(new Blob([`(${workerMain})()`], {type:'text/java
 const fmt = (n, d = 2) => n.toLocaleString('vi-VN', {maximumFractionDigits: d, minimumFractionDigits: d});
 let mode = 'cpu', raf = 0, shapes;
 let workers = [], running = false, hidden = false, scores = {};
+let dog = 0, groupStats = [], levelRows = [];
+const geo = list => Math.pow(list.reduce((p, x) => p * x, 1), 1 / list.length);
+const usable = t => !t.needs || t.needs.every(name => name in globalThis);
 
 $('threads').add(new Option(`Tất cả ${cores} luồng`, cores));
 if (cores > 1) $('threads').add(new Option('1 luồng', 1));
@@ -140,9 +253,53 @@ $('cards').innerHTML = TESTS.map(t => `<div class="test">
   <dl id="${t.key}-data"></dl>
 </div>`).join('');
 
-function show(test, results) {
+function updateTotal() {
+  const list = TESTS.filter(usable);
+  const done = list.map(t => scores[t.key]).filter(Boolean);
+  if (done.length === list.length) $('total').textContent = fmt(geo(done), 0);
+}
+
+// Bài có nhiều nhóm: báo cáo riêng từng nhóm, điểm bài là trung bình nhân
+function showGroups(test, r, part) {
+  const sum = f => r.reduce((s, x) => s + f(x), 0);
+  const rounds = sum(x => x.rounds);
+  let rate, detail;
+  if (test.key === 'gzip') {
+    const mb = r[0].size / 1048576;
+    rate = sum(x => x.rounds * 1000 / (x.zip + x.unzip));
+    detail = [
+      ['Tốc độ nén', fmt(sum(x => x.rounds * mb * 1000 / x.zip)) + ' MB/s'],
+      ['Tốc độ giải nén', fmt(sum(x => x.rounds * mb * 1000 / x.unzip)) + ' MB/s'],
+      ['TB nén mỗi lượt, mỗi luồng', fmt(sum(x => x.zip) / rounds) + ' ms'],
+      ['TB giải nén mỗi lượt, mỗi luồng', fmt(sum(x => x.unzip) / rounds) + ' ms'],
+      ['Tỷ lệ nén (sau / trước)', fmt(r[0].packed / r[0].size, 3)],
+      ['Checksum khớp dữ liệu gốc', r[0].check.toString(16).toUpperCase()]
+    ];
+  } else {
+    rate = sum(x => x.rounds * 1000 / x.elapsed);
+    detail = [
+      ['Lượt xử lý mỗi giây', fmt(rate)],
+      ['MB mỗi giây', fmt(rate * r[0].size / 1048576)],
+      ['TB mỗi lượt, mỗi luồng', fmt(sum(x => x.elapsed) / rounds, 3) + ' ms'],
+      ['Số kết quả mỗi lượt', fmt(r[0].count, 0)],
+      ['Checksum mỗi lượt', fmt(r[0].check, 0)]
+    ];
+  }
+  const score = rate / test.ref * 1000;
+  groupStats[part] = {score, rows: [[test.groups[part], ''], ['Điểm nhóm', fmt(score, 0)], ...detail, ['Tổng số lượt', fmt(rounds, 0)]]};
+  const rows = groupStats.flatMap(g => g.rows);
+  if (groupStats.length === test.groups.length) {
+    scores[test.key] = geo(groupStats.map(g => g.score));
+    rows.unshift(['Điểm', fmt(scores[test.key], 0)]);
+  }
+  fill(test.key + '-data', rows);
+  updateTotal();
+}
+
+function show(test, results, part) {
   const r = results.filter(Boolean);
   if (!r.length) return;
+  if (test.groups) return showGroups(test, r, part);
   const sum = f => r.reduce((s, x) => s + f(x), 0);
   const rounds = sum(x => x.rounds);
   const rate = sum(x => x.rounds * 1000 / x.elapsed);
@@ -191,33 +348,42 @@ function show(test, results) {
   rows.push(['Tổng số lượt', fmt(rounds, 0)], ['Checksum', fmt(sum(x => x.check), 3)]);
   $(test.key + '-data').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
 
-  const done = TESTS.map(t => scores[t.key]).filter(Boolean);
-  if (done.length === TESTS.length) $('total').textContent = fmt(Math.pow(done.reduce((p, x) => p * x, 1), 1 / done.length), 0);
+  updateTotal();
 }
 
-function run(test, n) {
+function run(test, n, part) {
+  const parts = test.groups?.length || 1;
   return new Promise((resolve, reject) => {
     const results = Array(n);
-    let finished = 0;
+    let finished = 0, quiet = 0;
+    // Giới hạn thời gian mỗi lượt: worker im lặng quá lâu (khi tab đang hiện) thì dừng
+    clearInterval(dog);
+    if (test.limit) dog = setInterval(() => {
+      quiet = document.hidden ? 0 : quiet + 1;
+      if (quiet >= test.limit) reject(new Error(`Một lượt ${test.name} chạy quá ${test.limit} giây`));
+    }, 1000);
     $(test.key + '-time').textContent = 'Đang chạy';
     workers = Array.from({length: n}, (_, i) => {
       const w = new Worker(url);
       w.onerror = e => reject(new Error(e.message || 'Không khởi động được Web Worker'));
       w.onmessage = ({data}) => {
+        if (data.error) return reject(new Error(data.error));
+        quiet = 0;
         results[i] = data;
         const slowest = Math.min(...Array.from(results, x => x ? x.elapsed : 0));
-        $(test.key + '-time').textContent = `Còn ${Math.max(0, Math.ceil((test.duration - slowest) / 1000))} giây`;
-        show(test, results);
-        progress(test, Math.min(1, slowest / test.duration));
+        $(test.key + '-time').textContent = `Còn ${Math.max(0, Math.ceil(((parts - part) * test.duration - slowest) / 1000))} giây`;
+        show(test, results, part);
+        progress(test, (part + Math.min(1, slowest / test.duration)) / parts);
         if (data.done) {
           w.terminate();
           if (++finished === n) {
-            $(test.key + '-time').textContent = 'Hoàn tất';
+            clearInterval(dog);
+            if (part === parts - 1) $(test.key + '-time').textContent = 'Hoàn tất';
             resolve();
           }
         }
       };
-      w.postMessage({test: test.key, duration: test.duration});
+      w.postMessage({test: test.key, duration: test.duration, group: part});
       return w;
     });
   });
@@ -239,15 +405,13 @@ async function keepAwake() {
       lock = null;
       if (wantAwake() && !document.hidden) keepAwake();
     });
-    $('awake').textContent = '☀ Màn hình đang được giữ sáng';
   } catch {
-    if (wantAwake() && !document.hidden) $('awake').textContent = 'Không giữ được màn hình sáng. Hãy tắt tiết kiệm pin hoặc chỉnh thời gian tắt màn hình lên 10 phút.';
+    // Máy từ chối giữ sáng: bỏ qua, benchmark vẫn chạy bình thường
   }
 }
 function startAwake() {
   clearTimeout(holdTimer);
   holdUntil = 0;
-  if (!lock) $('awake').textContent = '';
   keepAwake();
 }
 function letSleep() {
@@ -265,6 +429,7 @@ function clearStage() {
 
 function stop() {
   workers.forEach(w => w.terminate());
+  clearInterval(dog);
   running = false;
   holdUntil = Date.now() + HOLD_AFTER;
   clearTimeout(holdTimer);
@@ -278,20 +443,19 @@ let runId = 0;
 function progress(test, part) {
   const pct = Math.floor((TESTS.indexOf(test) + part) / TESTS.length * 100);
   $('bar').value = pct;
-  $('pct').textContent = pct + '%';
 }
 function summarize() {
   fill('sum-' + mode, (mode === 'cpu' ? TESTS : GPU_TESTS).map(t => {
     const state = $(t.key + '-time').textContent;
     return [t.name, state === 'Hoàn tất' ? fmt(scores[t.key], 0)
-      : state === 'Chờ chạy' ? 'Chưa đo' : state.startsWith('Đã hủy') ? 'Đã hủy' : 'Lỗi'];
+      : state === 'Không khả dụng' ? state : state === 'Chờ chạy' ? 'Chưa đo' : state.startsWith('Đã hủy') ? 'Đã hủy' : 'Lỗi'];
   }));
 }
 function cancel() {
   runId++;
   stop();
   letSleep();
-  for (const t of mode === 'cpu' ? TESTS : GPU_TESTS) if ($(t.key + '-time').textContent !== 'Hoàn tất') $(t.key + '-time').textContent = 'Đã hủy';
+  for (const t of mode === 'cpu' ? TESTS : GPU_TESTS) if (!['Hoàn tất', 'Không khả dụng'].includes($(t.key + '-time').textContent)) $(t.key + '-time').textContent = 'Đã hủy';
   summarize();
   $('res-' + mode).hidden = false;
   if (mode === 'gpu') {
@@ -305,7 +469,7 @@ $('cancel').onclick = cancel;
 $('box').addEventListener('close', () => { if (running) cancel(); });
 $('start').onclick = async () => {
   const id = ++runId;
-  running = true; hidden = document.hidden; scores = {};
+  running = true; hidden = document.hidden; scores = {}; groupStats = [];
   mode = 'cpu'; $('res-cpu').hidden = true; $('res-cpu').querySelector('details').open = false; $('box').classList.remove('gpu');
   $('box').showModal();
   startAwake();
@@ -316,17 +480,28 @@ $('start').onclick = async () => {
   });
   try {
     for (const [i, t] of TESTS.entries()) {
+      if (!usable(t)) {
+        $(t.key + '-time').textContent = 'Không khả dụng';
+        fill(t.key + '-data', [['Trạng thái', 'Trình duyệt không hỗ trợ CompressionStream']]);
+        continue;
+      }
+      groupStats = [];
       $('box-name').textContent = t.name;
       $('box-step').textContent = `Bài ${i + 1}/${TESTS.length}`;
       progress(t, 0);
       $('status').textContent = `Đang đo ${t.name}…`;
-      await run(t, +$('threads').value);
-      if (id !== runId) return;
+      for (let g = 0; g < (t.groups?.length || 1); g++) {
+        if (t.groups) $('box-step').textContent = `Bài ${i + 1}/${TESTS.length}, ${t.groups[g]}`;
+        await run(t, +$('threads').value, g);
+        if (id !== runId) return;
+      }
     }
     $('status').textContent = hidden
       ? 'Hoàn tất, nhưng tab đã bị ẩn khi đang đo nên điểm có thể thấp hơn thực tế.'
       : 'Hoàn tất. Đây là tổng điểm CPU của bạn.';
-    saveRun('CPU', $('total').textContent, [...TESTS.map(t => [t.name, fmt(scores[t.key], 0)]), ['Số luồng', $('threads').value]]);
+    const missing = TESTS.filter(t => !usable(t));
+    if (missing.length) $('status').textContent += ` ${missing.map(t => t.name).join(', ')} không khả dụng nên điểm tổng tính trên ${TESTS.length - missing.length} bài, không so được với máy chạy đủ ${TESTS.length} bài.`;
+    saveRun('CPU', $('total').textContent, [...TESTS.map(t => [t.name, usable(t) ? fmt(scores[t.key], 0) : 'Không khả dụng']), ['Số luồng', $('threads').value]]);
   } catch (e) {
     $('status').textContent = `Lỗi: ${e.message}. Hãy thử mở bằng Chrome, Edge hoặc Firefox mới.`;
   }
@@ -640,21 +815,109 @@ void main() { color = vec4(tint, 0.15); }`);
   };
 }
 
+// Số vòng lặp là hằng số biên dịch; màu đầu ra phụ thuộc mọi vòng nên phép tính không bị loại bỏ
+const aluShader = loops => `#version 300 es
+precision highp float;
+uniform float seed;
+out vec4 color;
+void main() {
+  vec4 v = vec4(gl_FragCoord.xy / vec2(1920.0, 1080.0), seed, 1.0);
+  for (int i = 0; i < ${loops}; i++) {
+    v = fract(v * v.yzwx * 1.7 + v.zwxy * 1.3 + vec4(0.11, 0.23, 0.37, 0.41));
+  }
+  color = vec4(v.xyz, 1.0);
+}`;
+
+function alu(canvas, loops) {
+  const gl = canvas.getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
+  if (!gl) throw new Error('Trình duyệt không hỗ trợ WebGL 2');
+  const program = buildProgram(gl, VERTEX, aluShader(loops));
+  const seed = gl.getUniformLocation(program, 'seed');
+  const timer = gpuTimer(gl);
+  return {
+    draw(seconds, measure) {
+      if (gl.isContextLost()) throw new Error('GPU bị mất ngữ cảnh WebGL');
+      timer.run(measure, () => {
+        gl.uniform1f(seed, seconds % 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      });
+    },
+    gpuTime: timer.text
+  };
+}
+
+// Hai chế độ dùng chung một shader, chỉ khác tọa độ lấy mẫu; mỗi mẫu một tọa độ riêng
+const SAMPLE_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D t0, t1, t2, t3;
+uniform float spread, shift;
+uniform vec2 jump;
+out vec4 color;
+void main() {
+  vec2 base = gl_FragCoord.xy / 2048.0 * spread + shift;
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 8; i++) {
+    vec2 at = base + jump * float(i);
+    sum += texture(t0, at) + texture(t1, at) + texture(t2, at) + texture(t3, at);
+  }
+  color = vec4(sum.rgb / 32.0, 1.0);
+}`;
+
+function sampling(canvas, scattered) {
+  const gl = canvas.getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
+  if (!gl) throw new Error('Trình duyệt không hỗ trợ WebGL 2');
+  const program = buildProgram(gl, VERTEX, SAMPLE_SHADER);
+  // Tạo và upload texture ở đây, trước khi bắt đầu tính giờ
+  const words = new Uint32Array(2048 * 2048);
+  let seed = 1357924680;
+  for (let unit = 0; unit < 4; unit++) {
+    for (let i = 0; i < words.length; i++) {
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      words[i] = seed;
+    }
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 2048, 2048);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 2048, 2048, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(words.buffer));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.uniform1i(gl.getUniformLocation(program, 't' + unit), unit);
+  }
+  if (gl.getError() !== gl.NO_ERROR) throw new Error('Không tạo được texture, có thể GPU không đủ bộ nhớ');
+  gl.uniform1f(gl.getUniformLocation(program, 'spread'), scattered ? 37 : 1);
+  gl.uniform2f(gl.getUniformLocation(program, 'jump'), scattered ? 0.137 : 1 / 2048, scattered ? 0.293 : 0);
+  const shift = gl.getUniformLocation(program, 'shift');
+  const timer = gpuTimer(gl);
+  return {
+    draw(seconds, measure) {
+      if (gl.isContextLost()) throw new Error('GPU bị mất ngữ cảnh WebGL');
+      timer.run(measure, () => {
+        gl.uniform1f(shift, seconds * 0.05 % 1);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      });
+    },
+    gpuTime: timer.text,
+    extra: () => [['Lần lấy mẫu mỗi pixel', '32 (4 texture × 8)']]
+  };
+}
+
 const GPU_TESTS = [
   {key: 'gpu', name: 'Canvas 2D Shape Rendering', make: canvas2d},
   {key: 'gl', name: 'WebGL 2 Shader Rendering', make: webgl},
   {key: 'tex', name: 'WebGL Texture Upload and Rendering', make: textureTest},
   {key: 'particle', name: 'Particle Simulation', make: particles, show: true},
-  {key: 'fill', name: 'GPU Fill Rate', make: fillRate}
+  {key: 'fill', name: 'GPU Fill Rate', make: fillRate},
+  {key: 'alu', name: 'Shader Arithmetic / ALU', make: alu, levels: [32, 64, 128], labels: ['32 vòng lặp', '64 vòng lặp', '128 vòng lặp'], unit: 'mức này', duration: 60000},
+  {key: 'sample', name: 'Texture Sampling', make: sampling, levels: [false, true], labels: ['Lấy mẫu lân cận', 'Lấy mẫu phân tán'], unit: 'chế độ này', duration: 60000}
 ];
 
-function runGpu(test, index, id) {
+function runGpu(test, index, id, part) {
+  const parts = test.levels?.length || 1, label = test.labels?.[part];
   return new Promise((resolve, reject) => {
     const canvas = Object.assign(document.createElement('canvas'), {width: 1920, height: 1080});
     if (test.show) canvas.className = 'show';
     clearStage();
     $('stage').append(canvas);
-    const renderer = test.make(canvas), length = 60000, warmup = 1000;
+    const renderer = test.make(canvas, test.levels?.[part]), length = test.duration || 60000, warmup = 1000;
     let begin, start, prev, secStart, lastUi = 0, frames = 0, secFrames = 0, worst = 0, min = Infinity;
     $(test.key + '-time').textContent = 'Đang chạy';
 
@@ -676,10 +939,10 @@ function runGpu(test, index, id) {
       if (frames && (done || now - lastUi >= 250)) {
         lastUi = now;
         const fps = frames * 1000 / elapsed;
-        const pct = Math.floor((index + Math.min(1, elapsed / length)) / GPU_TESTS.length * 100);
-        $('bar').value = pct; $('pct').textContent = pct + '%';
-        $('box-step').textContent = `Bài ${index + 1}/${GPU_TESTS.length}, ${fmt(fps, 1)} FPS`;
-        $(test.key + '-time').textContent = done ? 'Hoàn tất' : `Còn ${Math.ceil((length - elapsed) / 1000)} giây`;
+        const pct = Math.floor((index + (part + Math.min(1, elapsed / length)) / parts) / GPU_TESTS.length * 100);
+        $('bar').value = pct;
+        $('box-step').textContent = `Bài ${index + 1}/${GPU_TESTS.length}, ${label ? label + ', ' : ''}${fmt(fps, 1)} FPS`;
+        $(test.key + '-time').textContent = done && part === parts - 1 ? 'Hoàn tất' : `Còn ${Math.ceil(((parts - part) * length - elapsed) / 1000)} giây`;
         const rows = [
           ['Điểm', fmt(fps / 60 * 1000, 0)],
           ['FPS trung bình', fmt(fps, 1)],
@@ -690,7 +953,11 @@ function runGpu(test, index, id) {
         ];
         if (renderer.gpuTime) rows.push(['GPU Time trung bình', renderer.gpuTime()]);
         if (renderer.extra) rows.push(...renderer.extra(elapsed, frames));
-        fill(test.key + '-data', rows);
+        if (test.levels) {
+          rows[0][0] = 'Điểm ' + test.unit;
+          levelRows[part] = [[label, ''], ...rows];
+          fill(test.key + '-data', levelRows.slice(0, part + 1).flat());
+        } else fill(test.key + '-data', rows);
         if (done) return resolve(fps / 60 * 1000);
       }
       raf = requestAnimationFrame(frame);
@@ -703,7 +970,7 @@ $('gpu-start').onclick = async () => {
   const id = ++runId;
   mode = 'gpu'; running = true; scores = {}; $('res-gpu').hidden = true; $('res-gpu').querySelector('details').open = false;
   $('gpu-status').textContent = '';
-  $('bar').value = 0; $('pct').textContent = '0%';
+  $('bar').value = 0;
   $('gpu-total').textContent = '—';
   for (const t of GPU_TESTS) { $(t.key + '-time').textContent = 'Chờ chạy'; fill(t.key + '-data', []); }
   $('box').classList.add('gpu');
@@ -713,7 +980,14 @@ $('gpu-start').onclick = async () => {
     $('box-name').textContent = test.name;
     $('box-step').textContent = `Bài ${i + 1}/${GPU_TESTS.length}, đang khởi động…`;
     try {
-      scores[test.key] = await runGpu(test, i, id);
+      const got = [];
+      levelRows = [];
+      for (let p = 0; p < (test.levels?.length || 1); p++) {
+        got.push(await runGpu(test, i, id, p));
+        if (id !== runId) return;
+      }
+      scores[test.key] = geo(got);
+      if (test.levels) fill(test.key + '-data', [['Điểm', fmt(scores[test.key], 0)], ...levelRows.flat()]);
     } catch (e) {
       $(test.key + '-time').textContent = 'Lỗi: ' + e.message;
       $('gpu-status').textContent = `Lỗi ở bài ${test.name}: ${e.message}.`;
@@ -724,7 +998,7 @@ $('gpu-start').onclick = async () => {
     if (id !== runId) return;
   }
   const results = GPU_TESTS.map(t => scores[t.key]);
-  $('gpu-total').textContent = fmt(Math.pow(results.reduce((p, x) => p * x, 1), 1 / results.length), 0);
+  $('gpu-total').textContent = fmt(geo(results), 0);
   $('gpu-status').textContent = 'Hoàn tất. Đây là tổng điểm GPU của bạn.';
   summarize();
   $('res-gpu').hidden = false;
@@ -744,7 +1018,7 @@ for (const name of ['cpu', 'gpu']) $('tab-' + name).onclick = () => {
 
 function fill(target, list) {
   (typeof target === 'string' ? $(target) : target).replaceChildren(...list.flatMap(([k, v]) => [['dt', k], ['dd', v]].map(([tag, text]) =>
-    Object.assign(document.createElement(tag), {textContent: text}))));
+    Object.assign(document.createElement(tag), {textContent: text, className: v === '' ? 'sub' : ''}))));
 }
 (async () => {
   const ua = navigator.userAgent;

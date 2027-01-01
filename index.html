@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ultimate Mark 1.0</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header>
@@ -30,7 +30,7 @@
     <section><h2>Thiết bị của bạn</h2><dl id="dev-cpu"></dl><div class="mute note">RAM do trình duyệt làm tròn và giới hạn, có thể thấp hơn RAM thật.</div></section>
     <section>
       <h2>CPU Benchmark</h2>
-      <p>Năm bài đo: số thực, tạo và sắp xếp mảng, JSON, nhân ma trận, xử lý chuỗi. Mất khoảng 5 phút.</p>
+      <p>Bảy bài đo: số thực, tạo và sắp xếp mảng, JSON, nhân ma trận, xử lý chuỗi, biểu thức chính quy, nén tệp. Mất khoảng 10 phút.</p>
       <div class="actions">
         <select id="threads" aria-label="Số luồng CPU"></select>
         <button class="btn" id="start">Chạy CPU Benchmark</button>
@@ -44,7 +44,7 @@
       <dl id="sum-cpu"></dl>
       <details>
         <summary>Xem chi tiết</summary>
-        <div class="mute">100 lượt/giây = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của năm bài.</div>
+        <div class="mute">100 lượt/giây = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của bảy bài.</div>
         <div id="cards"></div>
       </details>
     </section>
@@ -54,7 +54,7 @@
     <section><h2>Thiết bị của bạn</h2><dl id="dev-gpu"></dl></section>
     <section>
       <h2>GPU Benchmark</h2>
-      <p>Năm bài đo: Canvas 2D, WebGL 2 shader, upload texture, mô phỏng hạt và fill rate, đều ở 1920 × 1080. Mất khoảng 5 phút.</p>
+      <p>Bảy bài đo: Canvas 2D, WebGL 2 shader, upload texture, mô phỏng hạt, fill rate, shader ALU và lấy mẫu texture, đều ở 1920 × 1080. Mất khoảng 10 phút.</p>
       <div class="actions"><button class="btn" id="gpu-start">Chạy GPU Benchmark</button></div>
     </section>
     <div id="res-gpu" hidden>
@@ -65,7 +65,7 @@
       <dl id="sum-gpu"></dl>
       <details>
         <summary>Xem chi tiết</summary>
-        <div class="mute">60 FPS trung bình = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của năm bài. FPS bị giới hạn bởi tần số quét màn hình và chịu ảnh hưởng của cả CPU.</div>
+        <div class="mute">60 FPS trung bình = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của bảy bài. FPS bị giới hạn bởi tần số quét màn hình và chịu ảnh hưởng của cả CPU.</div>
         <div class="test">
           <div class="head"><h3>Canvas 2D Shape Rendering</h3><span id="gpu-time">Chờ chạy</span></div>
           <dl id="gpu-data"></dl>
@@ -89,6 +89,16 @@
           <div class="mute">16 lớp phủ toàn màn hình, alpha blending, tắt depth test, 1920 × 1080, 60 giây. Thông lượng pixel chỉ là ước tính vì còn phụ thuộc blending, shader, màn hình và đồng bộ khung hình. Giữ nguyên số lớp và độ phân giải khi so sánh thiết bị.</div>
           <dl id="fill-data"></dl>
         </div>
+        <div class="test">
+          <div class="head"><h3>Shader Arithmetic / ALU</h3><span id="alu-time">Chờ chạy</span></div>
+          <div class="mute">Fragment shader tính số thực ở 32, 64 và 128 vòng lặp mỗi pixel, 1920 × 1080, mỗi mức 60 giây. Đây là thông lượng shader tương đối, không phải FLOPS chính xác. Giữ nguyên cấu hình khi so sánh thiết bị.</div>
+          <dl id="alu-data"></dl>
+        </div>
+        <div class="test">
+          <div class="head"><h3>Texture Sampling</h3><span id="sample-time">Chờ chạy</span></div>
+          <div class="mute">4 texture RGBA8 2048 × 2048 tạo tại máy, lọc LINEAR, 32 lần lấy mẫu mỗi pixel. Hai chế độ lân cận và phân tán, mỗi chế độ 60 giây, không tính thời gian tạo và upload texture. Kết quả mang tính tương đối, còn phụ thuộc cache texture, shader và driver GPU.</div>
+          <dl id="sample-data"></dl>
+        </div>
       </details>
     </section>
     </div>
@@ -101,14 +111,12 @@
 </main>
 <dialog id="box" aria-labelledby="box-title">
   <h2 id="box-title">Ultimate Mark 1.0</h2>
-  <div>Đang chạy <span id="box-name"></span></div>
+  <div id="box-name"></div>
   <div id="box-step" class="mute"></div>
   <div id="stage"></div>
   <progress id="bar" max="100" value="0" aria-label="Tiến độ"></progress>
-  <div id="pct">0%</div>
-  <div id="awake" class="mute" role="status"></div>
   <button id="cancel">Cancel</button>
 </dialog>
-<script src="script.js?v=5"></script>
+<script src="script.js?v=11"></script>
 </body>
 </html>

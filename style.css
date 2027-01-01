@@ -55,3 +55,4 @@ summary::after{content:"▾"}
 details[open] summary::after{content:"▴"}
 .test{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 #stage canvas.show{position:static;display:block;width:100%;height:auto;margin-top:14px;border-radius:12px;opacity:1}
+dt.sub{color:var(--ink);font-weight:600;margin-top:8px}
