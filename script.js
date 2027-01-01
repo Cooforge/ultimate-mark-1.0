@@ -12,7 +12,9 @@ const TESTS = [
   {key:'regex', name:'Regular Expression', ref:100, duration:60000, limit:10, groups:['Tìm kiếm', 'Khớp toàn cục', 'Trích xuất nhóm'],
    note:'Văn bản cố định khoảng 1 MB. Ba nhóm chạy riêng, mỗi nhóm 60 giây. Một lượt là chạy cả bộ mẫu của nhóm trên toàn văn bản, MB/giây tính theo dung lượng văn bản. Lượt nào quá 10 giây thì dừng đo.'},
   {key:'gzip', name:'File Compression', ref:100, duration:60000, needs:['CompressionStream', 'DecompressionStream'], groups:['Dữ liệu dễ nén', 'Dữ liệu ít lặp'],
-   note:'Nén và giải nén GZIP hai bộ dữ liệu 4 MB, mỗi bộ 60 giây, sau đó đối chiếu checksum. Điểm tính theo thời gian nén cộng giải nén. Kết quả phản ánh API nén của trình duyệt, không phải phép đo CPU thuần túy.'}
+   note:'Nén và giải nén GZIP hai bộ dữ liệu 4 MB, mỗi bộ 60 giây, sau đó đối chiếu checksum. Điểm tính theo thời gian nén cộng giải nén. Kết quả phản ánh API nén của trình duyệt, không phải phép đo CPU thuần túy.'},
+  {key:'hash', name:'Hashing Performance', ref:100, duration:60000, needs:['crypto.subtle'], hint:' (Web Crypto chỉ có trên trang HTTPS)',
+   note:'SHA-256 qua Web Crypto trên cùng một bộ đệm 1 MB, xong lần này mới tính lần kế tiếp, 60 giây. Trình duyệt có thể dùng mã native hoặc phần cứng, nên đây là hiệu năng hashing qua API, không phải JavaScript thuần.'}
 ];
 
 function workerMain(){
@@ -88,8 +90,7 @@ function workerMain(){
     return {count, sum};
   }
   // Hai bộ dữ liệu 4 MB cố định: bản ghi lặp nhiều và byte giả ngẫu nhiên
-  function makeData(noise) {
-    const SIZE = 4 * 1024 * 1024;
+  function makeData(noise, SIZE = 4 * 1024 * 1024) {
     let seed = 975318642;
     const next = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; };
     if (noise) {
@@ -141,7 +142,34 @@ function workerMain(){
       }
     } while (now - start < duration);
   }
+  async function hashRun(duration) {
+    const data = makeData(true, 1024 * 1024); // tạo trước khi tính giờ
+    const digest = async () => new Uint32Array(await crypto.subtle.digest('SHA-256', data));
+    const first = await digest();
+    const hex = [...new Uint8Array(first.buffer, 0, 4)].map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    let rounds = 0, spent = 0, check = 0;
+    const start = performance.now();
+    let now = start, last = start;
+    do {
+      const t0 = performance.now();
+      const out = await digest();
+      now = performance.now();
+      if (out[0] !== first[0]) throw new Error('Kết quả SHA-256 thay đổi giữa các lần');
+      spent += now - t0;
+      check = (check + out[0]) >>> 0;
+      rounds++;
+      const done = now - start >= duration;
+      if (done || now - last >= 250) {
+        last = now;
+        postMessage({rounds, elapsed: now - start, spent, size: data.length, digest: hex, check, done});
+      }
+    } while (now - start < duration);
+  }
   onmessage = ({data:{test, duration, group}}) => {
+    if (test === 'hash') {
+      hashRun(duration).catch(e => postMessage({error: e.message}));
+      return;
+    }
     if (test === 'gzip') {
       gzipRun(duration, group).catch(e => postMessage({error: e.message}));
       return;
@@ -243,7 +271,7 @@ let mode = 'cpu', raf = 0, shapes;
 let workers = [], running = false, hidden = false, scores = {};
 let dog = 0, groupStats = [], levelRows = [];
 const geo = list => Math.pow(list.reduce((p, x) => p * x, 1), 1 / list.length);
-const usable = t => !t.needs || t.needs.every(name => name in globalThis);
+const usable = t => !t.needs || t.needs.every(path => path.split('.').reduce((o, k) => o?.[k], globalThis));
 
 $('threads').add(new Option(`Tất cả ${cores} luồng`, cores));
 if (cores > 1) $('threads').add(new Option('1 luồng', 1));
@@ -312,6 +340,12 @@ function show(test, results, part) {
       ['Lượt tính mỗi giây', fmt(rate)],
       ['Calculations per second', fmt(rate * 1e6, 0)],
       ['Thời gian TB mỗi lượt, mỗi luồng', fmt(avg(x => x.elapsed)) + ' ms']);
+  } else if (test.key === 'hash') {
+    rows.push(
+      ['Số lần băm mỗi giây', fmt(rate)],
+      ['Thông lượng băm', fmt(rate * r[0].size / 1048576) + ' MB/s'],
+      ['TB mỗi lần, mỗi luồng', fmt(sum(x => x.spent) / rounds, 3) + ' ms'],
+      ['SHA-256 (8 ký tự đầu)', r[0].digest]);
   } else if (test.key === 'matrix') {
     rows.push(
       ['Phép nhân ma trận mỗi giây', fmt(rate)],
@@ -482,7 +516,7 @@ $('start').onclick = async () => {
     for (const [i, t] of TESTS.entries()) {
       if (!usable(t)) {
         $(t.key + '-time').textContent = 'Không khả dụng';
-        fill(t.key + '-data', [['Trạng thái', 'Trình duyệt không hỗ trợ CompressionStream']]);
+        fill(t.key + '-data', [['Trạng thái', `Trình duyệt không hỗ trợ ${t.needs.join(', ')}${t.hint || ''}`]]);
         continue;
       }
       groupStats = [];
@@ -628,7 +662,7 @@ function buildProgram(gl, vertex, fragment, varyings) {
   return program;
 }
 
-function textureTest(canvas) {
+function textureTest(canvas, render) {
   const gl = canvas.getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
   if (!gl) throw new Error('Trình duyệt không hỗ trợ WebGL 2');
   const program = buildProgram(gl, `#version 300 es
@@ -659,27 +693,32 @@ void main() { color = texture(tex, uv); }`);
     return texture;
   });
   let step = 0, upload = 0, measured = 0;
+  const timer = gpuTimer(gl);
   return {
     draw(seconds, measure) {
       if (gl.isContextLost()) throw new Error('GPU bị mất ngữ cảnh WebGL');
-      const t0 = performance.now();
-      textures.forEach((texture, i) => {
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1024, gl.RGBA, gl.UNSIGNED_BYTE, buffers[(step + i) % 4]);
-      });
-      if (measure) { upload += performance.now() - t0; measured++; }
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      textures.forEach((texture, i) => {
-        gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.uniform2f(cell, i % 4, i >> 2);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      timer.run(measure, () => {
+        const t0 = performance.now();
+        textures.forEach((texture, i) => {
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1024, gl.RGBA, gl.UNSIGNED_BYTE, buffers[(step + i) % 4]);
+        });
+        if (measure) { upload += performance.now() - t0; measured++; }
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        if (render) textures.forEach((texture, i) => {
+          gl.bindTexture(gl.TEXTURE_2D, texture);
+          gl.uniform2f(cell, i % 4, i >> 2);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        });
       });
       step++;
     },
+    gpuTime: timer.text,
     extra: elapsed => [
       ['TB mỗi lần gọi texSubImage2D', fmt(upload / measured / 16, 3) + ' ms'],
       ['TB upload mỗi khung hình (16 lần)', fmt(upload / measured) + ' ms'],
-      ['Dữ liệu upload ước tính', fmt(measured * 64 / (elapsed / 1000), 0) + ' MB/s']
+      ['Thông lượng theo thời gian gọi (ước tính)', upload ? fmt(measured * 64 / (upload / 1000), 0) + ' MB/s' : 'Chưa đo được'],
+      ['Dữ liệu gửi mỗi giây (ước tính)', fmt(measured * 64 / (elapsed / 1000), 0) + ' MB/s']
     ]
   };
 }
@@ -903,7 +942,7 @@ function sampling(canvas, scattered) {
 const GPU_TESTS = [
   {key: 'gpu', name: 'Canvas 2D Shape Rendering', make: canvas2d},
   {key: 'gl', name: 'WebGL 2 Shader Rendering', make: webgl},
-  {key: 'tex', name: 'WebGL Texture Upload and Rendering', make: textureTest},
+  {key: 'tex', name: 'Texture Upload and Rendering', make: textureTest, levels: [false, true], labels: ['Chỉ upload', 'Upload + render'], unit: 'chế độ này', duration: 60000},
   {key: 'particle', name: 'Particle Simulation', make: particles, show: true},
   {key: 'fill', name: 'GPU Fill Rate', make: fillRate},
   {key: 'alu', name: 'Shader Arithmetic / ALU', make: alu, levels: [32, 64, 128], labels: ['32 vòng lặp', '64 vòng lặp', '128 vòng lặp'], unit: 'mức này', duration: 60000},

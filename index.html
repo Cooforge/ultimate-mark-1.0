@@ -30,7 +30,7 @@
     <section><h2>Thiết bị của bạn</h2><dl id="dev-cpu"></dl><div class="mute note">RAM do trình duyệt làm tròn và giới hạn, có thể thấp hơn RAM thật.</div></section>
     <section>
       <h2>CPU Benchmark</h2>
-      <p>Bảy bài đo: số thực, tạo và sắp xếp mảng, JSON, nhân ma trận, xử lý chuỗi, biểu thức chính quy, nén tệp. Mất khoảng 10 phút.</p>
+      <p>Tám bài đo: số thực, tạo và sắp xếp mảng, JSON, nhân ma trận, xử lý chuỗi, biểu thức chính quy, nén tệp, băm SHA-256. Mất khoảng 11 phút.</p>
       <div class="actions">
         <select id="threads" aria-label="Số luồng CPU"></select>
         <button class="btn" id="start">Chạy CPU Benchmark</button>
@@ -44,7 +44,7 @@
       <dl id="sum-cpu"></dl>
       <details>
         <summary>Xem chi tiết</summary>
-        <div class="mute">100 lượt/giây = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của bảy bài.</div>
+        <div class="mute">100 lượt/giây = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của tám bài.</div>
         <div id="cards"></div>
       </details>
     </section>
@@ -54,7 +54,7 @@
     <section><h2>Thiết bị của bạn</h2><dl id="dev-gpu"></dl></section>
     <section>
       <h2>GPU Benchmark</h2>
-      <p>Bảy bài đo: Canvas 2D, WebGL 2 shader, upload texture, mô phỏng hạt, fill rate, shader ALU và lấy mẫu texture, đều ở 1920 × 1080. Mất khoảng 10 phút.</p>
+      <p>Bảy bài đo: Canvas 2D, WebGL 2 shader, upload texture, mô phỏng hạt, fill rate, shader ALU và lấy mẫu texture, đều ở 1920 × 1080. Mất khoảng 11 phút.</p>
       <div class="actions"><button class="btn" id="gpu-start">Chạy GPU Benchmark</button></div>
     </section>
     <div id="res-gpu" hidden>
@@ -75,8 +75,8 @@
           <dl id="gl-data"></dl>
         </div>
         <div class="test">
-          <div class="head"><h3>WebGL Texture Upload and Rendering</h3><span id="tex-time">Chờ chạy</span></div>
-          <div class="mute">16 texture RGBA8 1024 × 1024. Thời gian upload là thời gian JavaScript gửi lệnh texSubImage2D, không phải thời gian truyền thực tế lên GPU. MB/s là ước tính: số byte đã gửi chia cho thời gian đo (1 MB = 1.048.576 byte).</div>
+          <div class="head"><h3>Texture Upload and Rendering</h3><span id="tex-time">Chờ chạy</span></div>
+          <div class="mute">16 texture RGBA8 1024 × 1024, hai chế độ mỗi chế độ 60 giây: chỉ upload, và upload + render. Thời gian texSubImage2D đo từ JavaScript chủ yếu là thời gian gửi lệnh, nên MB/s chỉ là ước tính, không phải tốc độ truyền thực tế lên GPU (1 MB = 1.048.576 byte).</div>
           <dl id="tex-data"></dl>
         </div>
         <div class="test">
@@ -117,6 +117,6 @@
   <progress id="bar" max="100" value="0" aria-label="Tiến độ"></progress>
   <button id="cancel">Cancel</button>
 </dialog>
-<script src="script.js?v=11"></script>
+<script src="script.js?v=12"></script>
 </body>
 </html>
