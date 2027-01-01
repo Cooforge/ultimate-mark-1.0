@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultimate Mark 1.0</title>
+<style>
+:root{color-scheme:light;--bg:#f3fafa;--card:#e2eff0;--ink:#122022;--mute:#465659;--line:#b7c8ca;--acc:#2c59a6;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#001f22;--card:#0a282d;--ink:#e3e8e9;--mute:#bfc8ca;--line:#42565a;--acc:#a9c7ff;--on:#0a305f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif}
+h1{margin:0;padding:18px 20px 8px;font-size:1.7rem;font-weight:400}
+h2{margin:0 0 8px;font-size:1.2rem;font-weight:600}
+nav{display:flex;position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--line)}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--mute);padding:13px 34px;font:inherit;font-weight:600}
+nav button[aria-selected=true]{color:var(--acc);border-bottom-color:var(--acc)}
+main{max-width:640px;margin:auto;padding:12px}
+section{background:var(--card);border-radius:14px;padding:18px;margin-bottom:14px}
+p{margin:0 0 14px;color:var(--mute)}
+.mute{color:var(--mute);font-size:.9rem}
+.actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end}
+.btn,select{min-height:50px;border-radius:99px;padding:10px 24px;font:inherit;font-weight:600}
+.btn{border:0;background:var(--acc);color:var(--on)}
+select{border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.score{font-size:3.5rem;font-weight:600;color:var(--acc);line-height:1.2;font-variant-numeric:tabular-nums}
+.head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(18px,1fr));gap:3px;margin:10px 0}
+.lanes i{height:22px;background:linear-gradient(to top,var(--acc) var(--p,0%),var(--line) var(--p,0%));border-radius:3px}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin:0}
+dt{color:var(--mute)}
+dd{margin:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+dialog{width:min(82vw,420px);border:0;border-radius:28px;padding:24px 24px 12px;background:var(--card);color:var(--ink);text-align:left}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+#box-title{font-size:1.9rem;font-weight:400;color:#006a72;margin:0 0 4px}
+@media(prefers-color-scheme:dark){#box-title{color:#72f1fa}}
+progress{appearance:none;display:block;width:100%;height:4px;border:0;margin:20px 0 8px;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--acc)}
+progress::-moz-progress-bar{background:var(--acc)}
+#pct{color:var(--mute);font-size:.95rem}
+#cancel{display:block;margin:14px 0 0 auto;padding:12px 10px;background:none;border:0;color:var(--acc);font:inherit;font-weight:600}
+#stage canvas{position:absolute;width:1px;height:1px;opacity:.01;pointer-events:none}
+:root{--pill:#c9ee9c;--pillink:#17300a}
+@media(prefers-color-scheme:dark){:root{--pill:#2d4f00;--pillink:#c5f582}}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:10px;padding:12px 10px 4px}
+header h1{padding:0}
+#menu{background:none;border:0;color:var(--ink);padding:10px}
+#drawer{margin:0 auto 0 0;padding:0;width:min(80vw,320px);height:100dvh;max-height:100dvh;border-radius:0 22px 22px 0}
+.side{height:100%;padding:24px 14px;overflow:auto}
+.brand{display:flex;align-items:center;gap:16px;margin:0 6px 30px;font-size:1.1rem}
+.side button{display:flex;align-items:center;gap:16px;width:100%;min-height:52px;padding:0 20px;border:0;border-radius:99px;background:none;color:var(--ink);font:inherit;font-weight:600}
+.side button[aria-current=page]{background:var(--pill);color:var(--pillink)}
+</style>
+</head>
+<body>
+<header>
+  <button id="menu" aria-label="Mở menu"><svg width="26" height="26" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  <h1 id="title">Benchmarks</h1>
+</header>
+<dialog id="drawer" aria-label="Menu">
+  <div class="side">
+    <div class="brand">
+      <svg width="68" height="68" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#5b3fd6"/><path d="M10 33a14 14 0 0 1 28 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M24 33l8-10" stroke="#ffc94d" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="33" r="3.5" fill="#fff"/></svg>
+      Ultimate Mark 1.0
+    </div>
+    <button id="go-Benchmarks" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="14" r="7"/><path d="M12 14v-4M9 3h6"/></svg>Benchmarks</button>
+    <button id="go-History"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 4 14 4 14 0V6M5 12c0 4 14 4 14 0"/></svg>History</button>
+  </div>
+</dialog>
+<nav role="tablist" id="tabs">
+  <button role="tab" id="tab-cpu" aria-selected="true">CPU</button>
+  <button role="tab" id="tab-gpu" aria-selected="false">GPU</button>
+</nav>
+<main id="view-bench">
+  <div id="panel-cpu">
+    <section><h2>Thiết bị của bạn</h2><dl id="dev-cpu"></dl></section>
+    <section>
+      <h2>CPU Benchmark</h2>
+      <p>Ba bài đo: số thực, tạo và sắp xếp mảng, JSON. Mất khoảng 3 phút.</p>
+      <div class="actions">
+        <select id="threads" aria-label="Số luồng CPU"></select>
+        <button class="btn" id="start">Chạy CPU Benchmark</button>
+      </div>
+    </section>
+    <div id="res-cpu" hidden>
+    <section>
+      <h2>Điểm tổng CPU</h2>
+      <div class="score" id="total">—</div>
+      <p id="status" aria-live="polite">Chưa đo.</p>
+      <div class="mute">100 lượt/giây = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của ba bài.</div>
+    </section>
+    <div id="cards"></div>
+    </div>
+  </div>
+  <div id="panel-gpu" hidden>
+    <section><h2>Thiết bị của bạn</h2><dl id="dev-gpu"></dl></section>
+    <section>
+      <h2>GPU Benchmark</h2>
+      <p>Ba bài đo: Canvas 2D, WebGL 2 shader và upload texture, đều ở 1920 × 1080. Mất khoảng 3 phút.</p>
+      <div class="actions"><button class="btn" id="gpu-start">Chạy GPU Benchmark</button></div>
+    </section>
+    <div id="res-gpu" hidden>
+    <section>
+      <h2>Điểm tổng GPU</h2>
+      <div class="score" id="gpu-total">—</div>
+      <div class="mute">60 FPS trung bình = 1000 điểm ở mỗi bài, điểm tổng là trung bình nhân của ba bài. FPS bị giới hạn bởi tần số quét màn hình và chịu ảnh hưởng của cả CPU.</div>
+    </section>
+    <section>
+      <div class="head"><h2>Canvas 2D Shape Rendering</h2><span id="gpu-time">Chờ chạy</span></div>
+      <dl id="gpu-data"></dl>
+    </section>
+    <section>
+      <div class="head"><h2>WebGL 2 Shader Rendering</h2><span id="gl-time">Chờ chạy</span></div>
+      <dl id="gl-data"></dl>
+    </section>
+    <section>
+      <div class="head"><h2>WebGL Texture Upload and Rendering</h2><span id="tex-time">Chờ chạy</span></div>
+      <div class="mute">16 texture RGBA8 1024 × 1024. Thời gian upload là thời gian JavaScript gửi lệnh texSubImage2D, không phải thời gian truyền thực tế lên GPU. MB/s là ước tính: số byte đã gửi chia cho thời gian đo (1 MB = 1.048.576 byte).</div>
+      <dl id="tex-data"></dl>
+    </section>
+    </div>
+  </div>
+</main>
+<main id="view-history" hidden>
+  <div id="runs"></div>
+  <div class="actions"><button class="btn" id="clear">Xóa lịch sử</button></div>
+</main>
+<dialog id="box" aria-labelledby="box-title">
+  <h2 id="box-title">Ultimate Mark 1.0</h2>
+  <div>Đang chạy <span id="box-name"></span></div>
+  <div id="box-step" class="mute"></div>
+  <div id="stage"></div>
+  <progress id="bar" max="100" value="0" aria-label="Tiến độ"></progress>
+  <div id="pct">0%</div>
+  <button id="cancel">Cancel</button>
+</dialog>
+<script>
+const TESTS = [
+  {key:'float', name:'Floating-Point Calculation', ref:100, duration:60000,
+   note:'1.000.000 phép tính mỗi lượt (mỗi phép gồm cộng, nhân, chia, căn bậc hai). 60 giây.'},
+  {key:'sort', name:'Array Creation and Sorting', ref:100, duration:60000,
+   note:'Sao chép mảng mẫu 50.000 số rồi sắp xếp tăng dần. 60 giây.'},
+  {key:'json', name:'JSON Serialization and Parsing', ref:100, duration:60000,
+   note:'JSON.stringify rồi JSON.parse 10.000 đối tượng, mỗi đối tượng 5 thuộc tính. 60 giây.'}
+];
+
+function workerMain(){
+  onmessage = ({data:{test, duration}}) => {
+    const source = [];
+    let seed = 123456789;
+    for (let i = 0; i < 50000; i++) {
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      source.push((seed >>> 0) / 4294.967296);
+    }
+    let rounds = 0, create = 0, sort = 0, check = 0, ser = 0, par = 0, size = 0;
+    const objects = test === 'json' ? source.slice(0, 10000).map((v, i) => ({
+      id: i, name: 'item-' + i, value: Math.round(v * 100) / 100,
+      active: i % 2 === 0, group: 'g' + i % 10
+    })) : null;
+    const start = performance.now();
+    let now = start, last = start;
+    do {
+      if (test === 'float') {
+        let x = 1 + (rounds % 100) * 0.001, sum = 0;
+        for (let i = 1; i <= 1000000; i++) {
+          x = Math.sqrt((x + i) * 1.000001 / 1.5);
+          sum += x;
+        }
+        check = (check + sum) % 1e9;
+        now = performance.now();
+      } else if (test === 'json') {
+        const t0 = performance.now();
+        const text = JSON.stringify(objects);
+        const t1 = performance.now();
+        const parsed = JSON.parse(text);
+        now = performance.now();
+        ser += t1 - t0;
+        par += now - t1;
+        size = text.length;
+        check = (check + parsed[9999].value + parsed.length + size) % 1e9;
+      } else {
+        const t0 = performance.now();
+        const a = source.slice();
+        const t1 = performance.now();
+        a.sort((p, q) => p - q);
+        now = performance.now();
+        create += t1 - t0;
+        sort += now - t1;
+        check = (check + a[0] + a[25000] + a[49999]) % 1e9;
+      }
+      rounds++;
+      const done = now - start >= duration;
+      if (done || now - last >= 250) {
+        last = now;
+        postMessage({rounds, elapsed: now - start, create, sort, ser, par, size, check, done});
+      }
+    } while (now - start < duration);
+  };
+}
+
+const $ = id => document.getElementById(id);
+const cores = navigator.hardwareConcurrency || 4;
+const url = URL.createObjectURL(new Blob([`(${workerMain})()`], {type:'text/javascript'}));
+const fmt = (n, d = 2) => n.toLocaleString('vi-VN', {maximumFractionDigits: d, minimumFractionDigits: d});
+let mode = 'cpu', raf = 0, shapes;
+let workers = [], running = false, hidden = false, scores = {};
+
+$('threads').add(new Option(`Tất cả ${cores} luồng`, cores));
+if (cores > 1) $('threads').add(new Option('1 luồng', 1));
+$('cards').innerHTML = TESTS.map(t => `<section>
+  <div class="head"><h2>${t.name}</h2><span id="${t.key}-time">Chờ chạy</span></div>
+  <div class="mute">${t.note}</div>
+  <div class="lanes" id="${t.key}-lanes" aria-hidden="true"></div>
+  <dl id="${t.key}-data"></dl>
+</section>`).join('');
+
+function show(test, results) {
+  const r = results.filter(Boolean);
+  if (!r.length) return;
+  const sum = f => r.reduce((s, x) => s + f(x), 0);
+  const rounds = sum(x => x.rounds);
+  const rate = sum(x => x.rounds * 1000 / x.elapsed);
+  const avg = f => sum(f) / rounds;
+  scores[test.key] = rate / test.ref * 1000;
+
+  const rows = [['Điểm', fmt(scores[test.key], 0)]];
+  if (test.key === 'float') {
+    rows.push(
+      ['Lượt tính mỗi giây', fmt(rate)],
+      ['Calculations per second', fmt(rate * 1e6, 0)],
+      ['Thời gian TB mỗi lượt, mỗi luồng', fmt(avg(x => x.elapsed)) + ' ms']);
+  } else if (test.key === 'json') {
+    const a = avg(x => x.ser), b = avg(x => x.par);
+    rows.push(
+      ['Chu kỳ serialize/parse mỗi giây', fmt(rate)],
+      ['TB serialize', fmt(a, 3) + ' ms'],
+      ['TB parse', fmt(b, 3) + ' ms'],
+      ['TB mỗi chu kỳ, mỗi luồng', fmt(a + b, 3) + ' ms'],
+      ['Tỷ trọng serialize / parse', `${fmt(a / (a + b) * 100, 1)}% / ${fmt(b / (a + b) * 100, 1)}%`],
+      ['Kích thước chuỗi JSON', fmt(r[0].size / 1024, 1) + ' KB']);
+  } else {
+    const c = avg(x => x.create), s = avg(x => x.sort);
+    rows.push(
+      ['Mảng xử lý mỗi giây', fmt(rate)],
+      ['TB tạo mảng', fmt(c, 3) + ' ms'],
+      ['TB sắp xếp', fmt(s, 3) + ' ms'],
+      ['TB tạo và sắp xếp', fmt(c + s, 3) + ' ms'],
+      ['Tỷ trọng tạo / sắp xếp', `${fmt(c / (c + s) * 100, 1)}% / ${fmt(s / (c + s) * 100, 1)}%`]);
+  }
+  rows.push(['Tổng số lượt', fmt(rounds, 0)], ['Checksum', fmt(sum(x => x.check), 3)]);
+  $(test.key + '-data').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+
+  const done = TESTS.map(t => scores[t.key]).filter(Boolean);
+  if (done.length === TESTS.length) $('total').textContent = fmt(Math.pow(done.reduce((p, x) => p * x, 1), 1 / done.length), 0);
+}
+
+function run(test, n) {
+  return new Promise((resolve, reject) => {
+    const results = Array(n);
+    let finished = 0;
+    const lanes = $(test.key + '-lanes');
+    lanes.innerHTML = '<i></i>'.repeat(n);
+    $(test.key + '-time').textContent = 'Đang chạy';
+    workers = Array.from({length: n}, (_, i) => {
+      const w = new Worker(url);
+      w.onerror = e => reject(new Error(e.message || 'Không khởi động được Web Worker'));
+      w.onmessage = ({data}) => {
+        results[i] = data;
+        lanes.children[i].style.setProperty('--p', Math.min(100, data.elapsed / test.duration * 100) + '%');
+        const slowest = Math.min(...Array.from(results, x => x ? x.elapsed : 0));
+        $(test.key + '-time').textContent = `Còn ${Math.max(0, Math.ceil((test.duration - slowest) / 1000))} giây`;
+        show(test, results);
+        progress(test, Math.min(1, slowest / test.duration));
+        if (data.done) {
+          w.terminate();
+          if (++finished === n) {
+            $(test.key + '-time').textContent = 'Hoàn tất';
+            resolve();
+          }
+        }
+      };
+      w.postMessage({test: test.key, duration: test.duration});
+      return w;
+    });
+  });
+}
+
+function stop() {
+  workers.forEach(w => w.terminate());
+  running = false;
+  cancelAnimationFrame(raf);
+  $('stage').replaceChildren();
+  $('box').close();
+}
+
+let runId = 0;
+function progress(test, part) {
+  const pct = Math.floor((TESTS.indexOf(test) + part) / TESTS.length * 100);
+  $('bar').value = pct;
+  $('pct').textContent = pct + '%';
+}
+function cancel() {
+  runId++;
+  stop();
+  if (mode === 'gpu') {
+    for (const t of GPU_TESTS) if ($(t.key + '-time').textContent !== 'Hoàn tất') $(t.key + '-time').textContent = 'Đã hủy';
+    return;
+  }
+  $('total').textContent = '—';
+  $('status').textContent = 'Đã hủy. Nhấn Start CPU để đo lại từ đầu.';
+  TESTS.forEach(t => {
+    if ($(t.key + '-time').textContent !== 'Hoàn tất') $(t.key + '-time').textContent = 'Đã hủy';
+  });
+}
+$('cancel').onclick = cancel;
+$('box').addEventListener('close', () => { if (running) cancel(); });
+$('start').onclick = async () => {
+  const id = ++runId;
+  running = true; hidden = document.hidden; scores = {};
+  mode = 'cpu'; $('res-cpu').hidden = true; $('box').classList.remove('gpu');
+  $('box').showModal();
+  $('total').textContent = '—';
+  TESTS.forEach(t => {
+    $(t.key + '-data').innerHTML = $(t.key + '-lanes').innerHTML = '';
+    $(t.key + '-time').textContent = 'Chờ chạy';
+  });
+  try {
+    for (const [i, t] of TESTS.entries()) {
+      $('box-name').textContent = t.name;
+      $('box-step').textContent = `Bài ${i + 1}/${TESTS.length}`;
+      progress(t, 0);
+      $('status').textContent = `Đang đo ${t.name}…`;
+      await run(t, +$('threads').value);
+      if (id !== runId) return;
+    }
+    $('status').textContent = hidden
+      ? 'Hoàn tất, nhưng tab đã bị ẩn khi đang đo nên điểm có thể thấp hơn thực tế.'
+      : 'Hoàn tất. Đây là tổng điểm CPU của bạn.';
+    saveRun('CPU', $('total').textContent, [...TESTS.map(t => [t.name, fmt(scores[t.key], 0)]), ['Số luồng', $('threads').value]]);
+  } catch (e) {
+    $('status').textContent = `Lỗi: ${e.message}. Hãy thử mở bằng Chrome, Edge hoặc Firefox mới.`;
+  }
+  $('res-cpu').hidden = false;
+  stop();
+};
+document.addEventListener('visibilitychange', () => {
+  if (!running || !document.hidden) return;
+  if (mode === 'gpu') {
+    cancel();
+    $('res-gpu').hidden = false;
+    for (const t of GPU_TESTS) if ($(t.key + '-time').textContent === 'Đã hủy') $(t.key + '-time').textContent = 'Đã hủy vì tab bị ẩn';
+  }
+  else hidden = true;
+});
+
+function makeShapes() {
+  let seed = 987654321;
+  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+  return Array.from({length: 10000}, (_, i) => {
+    const x = rnd() * 1920, y = rnd() * 1080, r = 6 + rnd() * 24;
+    const color = `hsl(${rnd() * 360 | 0},75%,${45 + rnd() * 25 | 0}%)`;
+    const sides = 3 + (rnd() * 6 | 0), path = new Path2D();
+    if (i % 3 === 0) path.arc(x, y, r, 0, Math.PI * 2);
+    else if (i % 3 === 1) path.rect(x - r, y - r * 0.6, r * 2, r * 1.2);
+    else {
+      for (let k = 0; k < sides; k++) {
+        const a = k / sides * Math.PI * 2;
+        path.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      path.closePath();
+    }
+    return {color, path};
+  });
+}
+
+function canvas2d(canvas) {
+  const ctx = canvas.getContext('2d');
+  shapes ||= makeShapes();
+  return {draw() {
+    ctx.clearRect(0, 0, 1920, 1080);
+    for (const s of shapes) { ctx.fillStyle = s.color; ctx.fill(s.path); }
+  }};
+}
+
+const VERTEX = `#version 300 es
+void main() {
+  vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform float t;
+out vec4 color;
+float h(vec2 p) {
+  float v = 0.0;
+  for (int i = 1; i <= 10; i++) {
+    p += 0.4 * vec2(sin(p.y * 1.3 + t), cos(p.x * 1.1 - t * 0.7));
+    v += sin(p.x + p.y + float(i)) / float(i);
+  }
+  return v;
+}
+void main() {
+  vec2 p = (gl_FragCoord.xy - vec2(960.0, 540.0)) / 270.0;
+  float a = h(p);
+  vec3 n = normalize(vec3(a - h(p + vec2(0.01, 0.0)), a - h(p + vec2(0.0, 0.01)), 0.02));
+  float d = max(dot(n, normalize(vec3(cos(t), sin(t), 0.8))), 0.0);
+  vec3 c = 0.5 + 0.5 * cos(a + t * 0.3 + vec3(0.0, 2.0, 4.0));
+  color = vec4(c * (0.25 + 0.75 * d) + 0.5 * pow(d, 32.0), 1.0);
+}`;
+
+function webgl(canvas) {
+  const gl = canvas.getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
+  if (!gl) throw new Error('Trình duyệt không hỗ trợ WebGL 2');
+  const program = buildProgram(gl, VERTEX, FRAGMENT);
+  const time = gl.getUniformLocation(program, 't');
+  const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const pending = [];
+  let sum = 0, count = 0;
+  return {
+    draw(seconds, measure) {
+      if (gl.isContextLost()) throw new Error('GPU bị mất ngữ cảnh WebGL');
+      while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+        const q = pending.shift();
+        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { sum += gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; count++; }
+        gl.deleteQuery(q);
+      }
+      const query = ext && measure ? gl.createQuery() : null;
+      if (query) gl.beginQuery(ext.TIME_ELAPSED_EXT, query);
+      gl.uniform1f(time, seconds);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (query) { gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push(query); }
+    },
+    gpuTime: () => !ext ? 'Trình duyệt không hỗ trợ' : count ? fmt(sum / count) + ' ms' : 'Chưa có số đo'
+  };
+}
+
+function buildProgram(gl, vertex, fragment) {
+  const program = gl.createProgram();
+  for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, code);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('Không biên dịch được shader');
+  gl.useProgram(program);
+  return program;
+}
+
+function textureTest(canvas) {
+  const gl = canvas.getContext('webgl2', {antialias: false, powerPreference: 'high-performance'});
+  if (!gl) throw new Error('Trình duyệt không hỗ trợ WebGL 2');
+  const program = buildProgram(gl, `#version 300 es
+uniform vec2 cell;
+out vec2 uv;
+void main() {
+  uv = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  gl_Position = vec4((cell + uv * 0.96) * 0.5 - 1.0, 0.0, 1.0);
+}`, `#version 300 es
+precision mediump float;
+uniform sampler2D tex;
+in vec2 uv;
+out vec4 color;
+void main() { color = texture(tex, uv); }`);
+  const cell = gl.getUniformLocation(program, 'cell');
+  const buffers = Array.from({length: 4}, (_, k) => {
+    const data = new Uint8Array(1024 * 1024 * 4);
+    for (let y = 0, i = 0; y < 1024; y++) for (let x = 0; x < 1024; x++, i += 4) {
+      data[i] = x + k * 64; data[i + 1] = y + k * 64; data[i + 2] = (x ^ y) + k * 32; data[i + 3] = 255;
+    }
+    return data;
+  });
+  const textures = Array.from({length: 16}, () => {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1024, 1024);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    return texture;
+  });
+  let step = 0, upload = 0, measured = 0;
+  return {
+    draw(seconds, measure) {
+      if (gl.isContextLost()) throw new Error('GPU bị mất ngữ cảnh WebGL');
+      const t0 = performance.now();
+      textures.forEach((texture, i) => {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1024, gl.RGBA, gl.UNSIGNED_BYTE, buffers[(step + i) % 4]);
+      });
+      if (measure) { upload += performance.now() - t0; measured++; }
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      textures.forEach((texture, i) => {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.uniform2f(cell, i % 4, i >> 2);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      });
+      step++;
+    },
+    extra: elapsed => [
+      ['TB mỗi lần gọi texSubImage2D', fmt(upload / measured / 16, 3) + ' ms'],
+      ['TB upload mỗi khung hình (16 lần)', fmt(upload / measured) + ' ms'],
+      ['Dữ liệu upload ước tính', fmt(measured * 64 / (elapsed / 1000), 0) + ' MB/s']
+    ]
+  };
+}
+
+const GPU_TESTS = [
+  {key: 'gpu', name: 'Canvas 2D Shape Rendering', make: canvas2d},
+  {key: 'gl', name: 'WebGL 2 Shader Rendering', make: webgl},
+  {key: 'tex', name: 'WebGL Texture Upload and Rendering', make: textureTest}
+];
+
+function runGpu(test, index, id) {
+  return new Promise((resolve, reject) => {
+    const canvas = Object.assign(document.createElement('canvas'), {width: 1920, height: 1080});
+    $('stage').replaceChildren(canvas);
+    const renderer = test.make(canvas), length = 60000, warmup = 1000;
+    let begin, start, prev, secStart, lastUi = 0, frames = 0, secFrames = 0, worst = 0, min = Infinity;
+    $(test.key + '-time').textContent = 'Đang chạy';
+
+    function frame(now) {
+      if (id !== runId) return;
+      try { renderer.draw(now / 1000, start !== undefined); } catch (e) { return reject(e); }
+      begin ??= now;
+      if (start === undefined) {
+        if (now - begin >= warmup) start = prev = secStart = now;
+      } else {
+        worst = Math.max(worst, now - prev); prev = now; frames++; secFrames++;
+        if (now - secStart >= 1000) {
+          min = Math.min(min, secFrames * 1000 / (now - secStart));
+          secStart = now; secFrames = 0;
+        }
+      }
+      const elapsed = start === undefined ? 0 : now - start;
+      const done = elapsed >= length;
+      if (frames && (done || now - lastUi >= 250)) {
+        lastUi = now;
+        const fps = frames * 1000 / elapsed;
+        const pct = Math.floor((index + Math.min(1, elapsed / length)) / GPU_TESTS.length * 100);
+        $('bar').value = pct; $('pct').textContent = pct + '%';
+        $('box-step').textContent = `Bài ${index + 1}/${GPU_TESTS.length}, ${fmt(fps, 1)} FPS`;
+        $(test.key + '-time').textContent = done ? 'Hoàn tất' : `Còn ${Math.ceil((length - elapsed) / 1000)} giây`;
+        const rows = [
+          ['Điểm', fmt(fps / 60 * 1000, 0)],
+          ['FPS trung bình', fmt(fps, 1)],
+          ['FPS thấp nhất (theo từng giây)', min === Infinity ? '—' : fmt(min, 1)],
+          ['Frame Time trung bình', fmt(elapsed / frames) + ' ms'],
+          ['Frame Time chậm nhất', fmt(worst) + ' ms'],
+          ['Tổng số khung hình', fmt(frames, 0)]
+        ];
+        if (renderer.gpuTime) rows.push(['GPU Time trung bình', renderer.gpuTime()]);
+        if (renderer.extra) rows.push(...renderer.extra(elapsed));
+        fill(test.key + '-data', rows);
+        if (done) return resolve(fps / 60 * 1000);
+      }
+      raf = requestAnimationFrame(frame);
+    }
+    raf = requestAnimationFrame(frame);
+  });
+}
+
+$('gpu-start').onclick = async () => {
+  const id = ++runId, results = [];
+  mode = 'gpu'; running = true; $('res-gpu').hidden = true;
+  $('bar').value = 0; $('pct').textContent = '0%';
+  $('gpu-total').textContent = '—';
+  for (const t of GPU_TESTS) { $(t.key + '-time').textContent = 'Chờ chạy'; fill(t.key + '-data', []); }
+  $('box').classList.add('gpu');
+  $('box').showModal();
+  for (const [i, test] of GPU_TESTS.entries()) {
+    $('box-name').textContent = test.name;
+    $('box-step').textContent = `Bài ${i + 1}/${GPU_TESTS.length}, đang khởi động…`;
+    try {
+      results.push(await runGpu(test, i, id));
+    } catch (e) {
+      $(test.key + '-time').textContent = 'Lỗi: ' + e.message;
+      $('res-gpu').hidden = false;
+      return stop();
+    }
+    if (id !== runId) return;
+  }
+  $('res-gpu').hidden = false;
+  $('gpu-total').textContent = fmt(Math.pow(results.reduce((p, x) => p * x, 1), 1 / results.length), 0);
+  saveRun('GPU', $('gpu-total').textContent, GPU_TESTS.map((t, i) => [t.name, fmt(results[i], 0)]));
+  stop();
+};
+
+for (const name of ['cpu', 'gpu']) $('tab-' + name).onclick = () => ['cpu', 'gpu'].forEach(n => {
+  $('panel-' + n).hidden = n !== name;
+  $('tab-' + n).setAttribute('aria-selected', n === name);
+});
+
+function fill(id, list) {
+  $(id).replaceChildren(...list.flatMap(([k, v]) => [['dt', k], ['dd', v]].map(([tag, text]) =>
+    Object.assign(document.createElement(tag), {textContent: text}))));
+}
+(async () => {
+  const ua = navigator.userAgent;
+  let [, version, model] = ua.match(/Android ([\d.]+); ([^;)]+)/) || [];
+  if (model === 'K') version = model = '';
+  try {
+    const d = await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']);
+    model = d.model || model;
+    if (d.platform === 'Android') version = d.platformVersion.split('.')[0] || version;
+  } catch {}
+  const os = version ? 'Android ' + version : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows'
+    : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac/.test(ua) ? 'macOS' : 'Không rõ';
+  const gl = document.createElement('canvas').getContext('webgl');
+  const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = gl ? gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'Không đọc được';
+  const base = [['Model', model ? model.split(' Build')[0] : 'Không đọc được'], ['Hệ điều hành', os]];
+  fill('dev-cpu', [...base, ['Số luồng CPU', String(cores)],
+    ['RAM', navigator.deviceMemory ? `Khoảng ${navigator.deviceMemory} GB` : 'Không đọc được']]);
+  fill('dev-gpu', [...base, ['GPU', gpu],
+    ['Màn hình', `${Math.round(screen.width * devicePixelRatio)} × ${Math.round(screen.height * devicePixelRatio)}`]]);
+})();
+
+const STORE = 'ultimate-mark-history';
+let runs = [], armed = false;
+try { runs = JSON.parse(localStorage.getItem(STORE)) || []; } catch {}
+function storeRuns() { try { localStorage.setItem(STORE, JSON.stringify(runs)); } catch {} }
+function saveRun(type, score, rows) {
+  runs = [{type, score, rows, when: new Date().toLocaleString('vi-VN')}, ...runs].slice(0, 50);
+  storeRuns();
+}
+function renderRuns() {
+  armed = false;
+  $('clear').textContent = 'Xóa lịch sử';
+  $('clear').hidden = !runs.length;
+  $('runs').innerHTML = runs.length
+    ? runs.map((r, i) => `<section><h2></h2><p></p><dl id="run-${i}"></dl></section>`).join('')
+    : '<section><p>Chưa có kết quả. Chạy xong một benchmark, điểm sẽ được lưu ở đây.</p></section>';
+  runs.forEach((r, i) => {
+    const card = $('runs').children[i];
+    card.children[0].textContent = `Điểm ${r.type}: ${r.score}`;
+    card.children[1].textContent = r.when;
+    fill('run-' + i, r.rows);
+  });
+}
+function showView(name) {
+  const bench = name === 'Benchmarks';
+  $('tabs').hidden = $('view-bench').hidden = !bench;
+  $('view-history').hidden = bench;
+  $('title').textContent = name;
+  for (const n of ['Benchmarks', 'History']) $('go-' + n).setAttribute('aria-current', n === name ? 'page' : 'false');
+  if (!bench) renderRuns();
+  $('drawer').close();
+}
+$('menu').onclick = () => $('drawer').showModal();
+$('drawer').onclick = e => { if (e.target === $('drawer')) $('drawer').close(); };
+$('go-Benchmarks').onclick = () => showView('Benchmarks');
+$('go-History').onclick = () => showView('History');
+$('clear').onclick = () => {
+  if (!armed) { armed = true; $('clear').textContent = 'Nhấn lần nữa để xóa'; return; }
+  runs = []; storeRuns(); renderRuns();
+};
+</script>
+</body>
+</html>
